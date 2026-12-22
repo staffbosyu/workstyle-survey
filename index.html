@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0d13" />
+  <title>ワークスタイル診断チャット | アンケート</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #0a0d13;
+      --bg-panel: #111622;
+      --bg-bot: rgba(24, 32, 48, 0.94);
+      --bg-user: linear-gradient(135deg, #e5c687, #c99d52);
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-accent: rgba(212, 175, 110, 0.45);
+      --text-primary: #f3f5f8;
+      --text-secondary: #a5b0c2;
+      --text-muted: #6c778a;
+      --accent-gold: #d4af6e;
+      --accent-cyan: #67c3d0;
+      --success: #6ec49a;
+      --danger: #e06c75;
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      --transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(ellipse 65% 45% at 15% 8%, rgba(212, 175, 110, 0.12), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 88% 18%, rgba(103, 195, 208, 0.09), transparent 60%),
+        var(--bg-base);
+      color: var(--text-primary);
+      height: 100dvh;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .chat-shell {
+      width: 100%;
+      max-width: 780px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: rgba(14, 19, 30, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .chat-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(10, 13, 19, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, rgba(212, 175, 110, 0.25), rgba(103, 195, 208, 0.15));
+      border: 1px solid var(--border-accent);
+      display: grid;
+      place-items: center;
+      font-family: "Cormorant Garamond", serif;
+      font-weight: 600;
+      color: var(--accent-gold);
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+
+    .header-title { font-size: 0.96rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-sub { font-size: 0.74rem; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+
+    .progress-box { min-width: 124px; text-align: right; flex-shrink: 0; }
+    .progress-text { font-size: 0.76rem; color: var(--accent-gold); font-variant-numeric: tabular-nums; margin-bottom: 5px; }
+    .progress-track { height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-gold), var(--accent-cyan)); transition: width 0.3s ease; }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .msg-row { display: flex; gap: 10px; align-items: flex-end; animation: fadeUp 0.25s ease both; }
+    .msg-row.user { justify-content: flex-end; }
+
+    .msg-avatar {
+      width: 28px; height: 28px; border-radius: 9px;
+      background: rgba(212, 175, 110, 0.14);
+      border: 1px solid rgba(212, 175, 110, 0.35);
+      color: var(--accent-gold);
+      font-family: "Cormorant Garamond", serif;
+      font-size: 0.82rem; font-weight: 600;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+
+    .bubble {
+      max-width: min(85%, 560px);
+      padding: 13px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.93rem;
+      line-height: 1.68;
+      word-break: break-word;
+    }
+
+    .msg-row.bot .bubble {
+      background: var(--bg-bot);
+      border: 1px solid var(--border-subtle);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-row.user .bubble {
+      background: var(--bg-user);
+      color: #111318;
+      font-weight: 600;
+      border-bottom-right-radius: 4px;
+      box-shadow: 0 8px 22px rgba(212, 175, 110, 0.22);
+    }
+
+    .q-badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      color: var(--accent-gold);
+      text-transform: uppercase;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .status-pill.ok { background: rgba(110, 196, 154, 0.16); color: var(--success); border: 1px solid rgba(110, 196, 154, 0.35); }
+    .status-pill.warn { background: rgba(224, 108, 117, 0.16); color: #ffc8ce; border: 1px solid rgba(224, 108, 117, 0.4); }
+
+    .typing { display: inline-flex; gap: 5px; padding: 3px 2px; }
+    .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); animation: bounce 1.1s infinite ease-in-out; }
+    .typing span:nth-child(2) { animation-delay: 0.15s; }
+    .typing span:nth-child(3) { animation-delay: 0.3s; }
+
+    .dock {
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(10, 13, 19, 0.92);
+      padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+      flex-shrink: 0;
+    }
+
+    .input-row { display: flex; gap: 9px; }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: 13px 15px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 16px; /* iOS自動ズーム防止 */
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent-gold); }
+
+    .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+    .choice-btn, .btn-send, .btn-ghost {
+      appearance: none; cursor: pointer; font-family: inherit; border-radius: 12px; transition: all var(--transition);
+    }
+
+    .choice-btn {
+      padding: 13px 14px;
+      min-height: 48px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 500;
+      text-align: left;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .choice-btn:hover:not(:disabled) { border-color: var(--accent-gold); background: rgba(212, 175, 110, 0.12); }
+    .choice-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-send {
+      padding: 0 20px; border: none;
+      background: linear-gradient(135deg, #e5c687, var(--accent-gold));
+      color: #121418; font-weight: 700; font-size: 0.92rem; white-space: nowrap;
+    }
+    .btn-send:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-ghost {
+      padding: 9px 13px; background: transparent; border: 1px solid var(--border-subtle);
+      color: var(--text-secondary); font-size: 0.8rem;
+    }
+    .btn-ghost:hover:not(:disabled) { color: var(--text-primary); border-color: rgba(255, 255, 255, 0.25); }
+    .btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .dock-footer {
+      margin-top: 9px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 0.75rem; color: var(--text-muted);
+    }
+    .dock-actions { display: flex; gap: 7px; flex-shrink: 0; }
+
+    pre.summary-json {
+      margin-top: 10px; background: #090c12; border: 1px solid var(--border-subtle);
+      border-radius: 10px; padding: 11px; font-size: 0.73rem; color: #c8d3e3;
+      max-height: 190px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.45; } 40% { transform: translateY(-4px); opacity: 1; } }
+
+    @media (max-width: 600px) {
+      body { padding: 0; }
+      .chat-shell { border-radius: 0; border: none; }
+      .choice-grid { grid-template-columns: 1fr; }
+      .progress-box { min-width: 96px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-shell">
+    <header class="chat-header">
+      <div class="brand-group">
+        <div class="avatar">WS</div>
+        <div>
+          <div class="header-title">ワークスタイル診断チャット</div>
+          <div class="header-sub"><span class="status-dot"></span>スプレッドシート連携対応</div>
+        </div>
+      </div>
+      <div class="progress-box">
+        <div class="progress-text" id="progressText">0 / 22 完了</div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+    </header>
+
+    <main class="messages" id="messages" aria-live="polite"></main>
+
+    <div class="dock">
+      <div id="controlArea"></div>
+      <div class="dock-footer">
+        <span id="hintText">直感に一番近いものをタップ</span>
+        <div class="dock-actions">
+          <button type="button" class="btn-ghost" id="undoBtn" disabled>1つ戻る</button>
+          <button type="button" class="btn-ghost" id="restartBtn">やり直す</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ★ ここに GAS のウェブアプリURL（.../exec）を設定してください
+    const GAS_WEB_APP_URL = "";
+
+    const QUESTIONS = [
+      "店長や先輩が見ていない場面でも、決められたルールや手順は必ず守る",
+      "仕事が終わっていない時は、時間が来ても「キリの良いところまで終わらせたい」と思う方だ",
+      "お客様からのクレームや大きな問題にならなければ、細かいミスは気にしなくても良いと思う。",
+      "手が空いた時は、指示を待つだけでなく「何かやることはありますか？」と自分から聞くことが多い",
+      "基本的には、言われたことだけを確実にこなす方が自分には向いていると思う",
+      "非効率な作業などがあれば、「こう変えたほうが良い」と提案することがある",
+      "忙しそうな仲間がいれば、自分の担当外の業務でも手伝うようにしている",
+      "チーム全体の雰囲気を良くするためなら、自分の意見を抑えて調整役に回ることができる。",
+      "周囲と足並みを揃えるよりも、一人で黙々と作業に集中するほうが好きだ",
+      "バレない程度の小さなごまかしなら、その場を丸く収めるためにやっても良いと思う",
+      "ミスをした時は、怒られる可能性があっても、すぐに正直に報告する",
+      "たとえ小さな約束や時間であっても、一度決めたことは必ず守る",
+      "単純な作業の繰り返しや、地味な裏方作業でもコツコツ取り組むのは苦ではない",
+      "理不尽なことや嫌なことがあっても、すぐに投げ出さずに気持ちを切り替えられる方だ",
+      "嫌なことがあると、つい顔や態度に出てしまうことがある",
+      "作業の途中でも、急ぎの用事を頼まれたら、すぐに頭を切り替えて対応できる方だ",
+      "予想外のトラブルや混雑でマニュアル通りにいかない時こそ、むしろ燃える（やりがいを感じる）タイプだ",
+      "決まった手順や計画が崩れると、どうしていいか分からず不安になったりイライラしたりすることが多い",
+      "相手が何を求めているか、言葉にしなくても表情やしぐさからなんとなく察することができる方だ。",
+      "グループの中にいる時、自分が今どう振る舞うのがベストか（盛り上げ役か、聞き役かなど）を考えて動くことが多い。"
+    ];
+
+    const OPTIONS = [
+      { label: "非常によくあてはまる", score: 4 },
+      { label: "ややあてはまる", score: 3 },
+      { label: "あまりあてはまらない", score: 2 },
+      { label: "全くあてはまらない", score: 1 }
+    ];
+
+    const TOTAL_STEPS = QUESTIONS.length + 2;
+    const messagesEl = document.getElementById("messages");
+    const controlArea = document.getElementById("controlArea");
+    const progressText = document.getElementById("progressText");
+    const progressFill = document.getElementById("progressFill");
+    const hintText = document.getElementById("hintText");
+    const undoBtn = document.getElementById("undoBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    let state = {
+      step: 0,
+      name: "",
+      staffId: "",
+      answers: Array(QUESTIONS.length).fill(null),
+      history: [],
+      submitted: false
+    };
+
+    function updateProgress() {
+      const done = (state.name ? 1 : 0) + (state.staffId ? 1 : 0) + state.answers.filter(Boolean).length;
+      progressText.textContent = `${done} / ${TOTAL_STEPS} 完了`;
+      progressFill.style.width = `${(done / TOTAL_STEPS) * 100}%`;
+      undoBtn.disabled = state.history.length === 0 || state.step >= TOTAL_STEPS;
+    }
+
+    function appendBotMessage(html, badge = "") {
+      const row = document.createElement("div");
+      row.className = "msg-row bot";
+      row.innerHTML = `<div class="msg-avatar">AI</div><div class="bubble">${badge ? `<div class="q-badge">${badge}</div>` : ""}<div>${html}</div></div>`;
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function appendUserMessage(text) {
+      const row = document.createElement("div");
+      row.className = "msg-row user";
+      row.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function showTyping() {
+      const row = document.createElement("div");
+      row.className = "msg-row bot";
+      row.id = "typingRow";
+      row.innerHTML = `<div class="msg-avatar">AI</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function removeTyping() { document.getElementById("typingRow")?.remove(); }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function buildPayload() {
+      return {
+        submittedAt: new Date().toISOString(),
+        respondentName: state.name,
+        staffId: state.staffId,
+        answers: state.answers.map((opt, i) => ({
+          number: i + 1,
+          question: QUESTIONS[i],
+          answer: opt.label,
+          score: opt.score
+        }))
+      };
+    }
+
+    async function sendToSpreadsheet(payload) {
+      if (!GAS_WEB_APP_URL) {
+        return { ok: false, reason: "GAS_WEB_APP_URL 未設定" };
+      }
+      await fetch(GAS_WEB_APP_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return { ok: true };
+    }
+
+    function renderIntro() {
+      messagesEl.innerHTML = "";
+      appendBotMessage(
+        `<strong>アンケートへの回答のお願い</strong><br>
+        能力テストではなく、当社の仕事の進め方や雰囲気が普段のスタイルと合うかを確認するためのものです。<br>
+        正解はありませんので、<strong>「普段の自分」に最も近いものを直感</strong>でお答えください（全20問）。`,
+        "Welcome"
+      );
+      promptStep();
+    }
+
+    function promptStep() {
+      updateProgress();
+      if (state.step === 0) {
+        appendBotMessage("まず、<strong>お名前</strong>を入力してください。", "Profile 1 / 2");
+        renderTextInput("例：山田 太郎", (val) => {
+          saveSnapshot(); state.name = val; appendUserMessage(val); state.step = 1; advanceWithDelay();
+        });
+        return;
+      }
+      if (state.step === 1) {
+        appendBotMessage(`${escapeHtml(state.name)}さん、ありがとうございます。次に<strong>スタッフID（登録番号）</strong>を入力してください。`, "Profile 2 / 2");
+        renderTextInput("例：STF-00123", (val) => {
+          saveSnapshot(); state.staffId = val; appendUserMessage(val); state.step = 2; advanceWithDelay();
+        });
+        return;
+      }
+      const qIdx = state.step - 2;
+      if (qIdx < QUESTIONS.length) {
+        appendBotMessage(escapeHtml(QUESTIONS[qIdx]), `Question ${qIdx + 1} / ${QUESTIONS.length}`);
+        renderChoices((opt) => {
+          saveSnapshot(); state.answers[qIdx] = opt; appendUserMessage(opt.label); state.step++; advanceWithDelay();
+        });
+        return;
+      }
+      renderSummaryAndSend();
+    }
+
+    function advanceWithDelay() {
+      controlArea.innerHTML = "";
+      showTyping();
+      setTimeout(() => { removeTyping(); promptStep(); }, 240);
+    }
+
+    function renderTextInput(placeholder, onSubmit) {
+      hintText.textContent = "入力して送信をタップしてください";
+      controlArea.innerHTML = `
+        <form class="input-row" id="textForm">
+          <input type="text" id="chatInput" placeholder="${placeholder}" autocomplete="off" required />
+          <button type="submit" class="btn-send">送信</button>
+        </form>
+      `;
+      const input = document.getElementById("chatInput");
+      document.getElementById("textForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const val = input.value.trim();
+        if (!val) return;
+        onSubmit(val);
+      });
+    }
+
+    function renderChoices(onSelect) {
+      hintText.textContent = "4択から直感に合うものをタップ";
+      const grid = document.createElement("div");
+      grid.className = "choice-grid";
+      OPTIONS.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "choice-btn";
+        btn.innerHTML = `<span>${opt.label}</span><span>${i + 1}</span>`;
+        btn.addEventListener("click", () => {
+          grid.querySelectorAll("button").forEach(b => (b.disabled = true));
+          onSelect(opt);
+        });
+        grid.appendChild(btn);
+      });
+      controlArea.innerHTML = "";
+      controlArea.appendChild(grid);
+    }
+
+    async function renderSummaryAndSend() {
+      updateProgress();
+      const payload = buildPayload();
+      const statusRes = await sendToSpreadsheet(payload);
+      state.submitted = statusRes.ok;
+
+      const statusBadge = statusRes.ok
+        ? `<div class="status-pill ok">スプレッドシートへ送信しました</div>`
+        : `<div class="status-pill warn">未送信（${escapeHtml(statusRes.reason)}）</div>`;
+
+      appendBotMessage(
+        `<strong>ご回答お疲れ様でした！！</strong><br>全20問の回答が完了しました。${statusBadge}
+        <pre class="summary-json" id="jsonBox">${escapeHtml(JSON.stringify(payload, null, 2))}</pre>`,
+        "Completed"
+      );
+
+      hintText.textContent = statusRes.ok ? "送信完了" : "GAS_WEB_APP_URLを設定してください";
+      controlArea.innerHTML = `
+        <div class="input-row">
+          <button type="button" class="btn-send" id="retrySendBtn" style="flex:1; padding:13px;">再送信する</button>
+          <button type="button" class="btn-ghost" id="copyJsonBtn">JSONコピー</button>
+        </div>
+      `;
+
+      document.getElementById("retrySendBtn").addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "送信中...";
+        const res = await sendToSpreadsheet(payload);
+        alert(res.ok ? "スプレッドシートへ送信しました。" : "GAS_WEB_APP_URL が未設定です。");
+        btn.disabled = false;
+        btn.textContent = "再送信する";
+      });
+
+      document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById("jsonBox").textContent);
+          alert("回答JSONをコピーしました。");
+        } catch (_) {}
+      });
+    }
+
+    function saveSnapshot() {
+      state.history.push({
+        step: state.step, name: state.name, staffId: state.staffId,
+        answers: state.answers.map(a => (a ? { ...a } : null)),
+        html: messagesEl.innerHTML
+      });
+    }
+
+    undoBtn.addEventListener("click", () => {
+      const prev = state.history.pop();
+      if (!prev) return;
+      state.step = prev.step; state.name = prev.name; state.staffId = prev.staffId;
+      state.answers = prev.answers; messagesEl.innerHTML = prev.html;
+      promptStep();
+    });
+
+    restartBtn.addEventListener("click", () => {
+      state = { step: 0, name: "", staffId: "", answers: Array(QUESTIONS.length).fill(null), history: [], submitted: false };
+      renderIntro();
+    });
+
+    renderIntro();
+  </script>
+</body>
+</html>
