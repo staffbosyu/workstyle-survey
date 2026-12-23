@@ -402,12 +402,29 @@
       "グループの中にいる時、自分が今どう振る舞うのがベストか（盛り上げ役か、聞き役かなど）を考えて動くことが多い。"
     ];
 
+    // 通常設問の配点：非常によくあてはまる=4, やや=3, あまり=2, 全く=1
+    // 逆転項目（Q3, Q5, Q9, Q10, Q15, Q18）の配点：非常によくあてはまる=1, やや=2, あまり=3, 全く=4
+    const REVERSE_QUESTION_NUMBERS = new Set([3, 5, 9, 10, 15, 18]);
+
     const OPTIONS = [
-      { label: "非常によくあてはまる", score: 4 },
-      { label: "ややあてはまる", score: 3 },
-      { label: "あまりあてはまらない", score: 2 },
-      { label: "全くあてはまらない", score: 1 }
+      { label: "非常によくあてはまる", baseScore: 4 },
+      { label: "ややあてはまる", baseScore: 3 },
+      { label: "あまりあてはまらない", baseScore: 2 },
+      { label: "全くあてはまらない", baseScore: 1 }
     ];
+
+    function isReverseQuestion(qIdx) {
+      return REVERSE_QUESTION_NUMBERS.has(qIdx + 1);
+    }
+
+    function getQuestionOptions(qIdx) {
+      const rev = isReverseQuestion(qIdx);
+      return OPTIONS.map(opt => ({
+        label: opt.label,
+        baseScore: opt.baseScore, // 選択肢そのものの位置（4〜1：同一選択肢の一括回答検知用）
+        score: rev ? (5 - opt.baseScore) : opt.baseScore // 実際の得点（逆転項目は 1, 2, 3, 4）
+      }));
+    }
 
     // 名前(1) + スタッフID(1) + 準備確認「はい」(1) + 質問(20) = 23ステップ
     const TOTAL_STEPS = QUESTIONS.length + 3;
@@ -493,31 +510,47 @@
     function analyzeType(answers) {
       const reverseIndexes = [2, 4, 8, 9, 14, 17]; // 0-indexed (= Q3, Q5, Q9, Q10, Q15, Q18)
       const reverseSet = new Set(reverseIndexes);
-      const rawScores = answers.map(a => Number(a?.score) || 0);
 
-      // 生スコアの最頻値カウント（一括回答チェック）
+      // 各設問の確定スコア（逆転項目はすでに 1〜4 が反転済み）
+      const itemScores = answers.map((a, idx) => {
+        if (!a) return 0;
+        if (typeof a.score === "number") return a.score;
+        const base = Number(a.baseScore) || 0;
+        return reverseSet.has(idx) ? (5 - base) : base;
+      });
+
+      // 選択肢位置ベース（非常によくあてはまる=4 〜 全くあてはまらない=1）での同一選択肢カウント
+      const choiceScores = answers.map((a, idx) => {
+        if (!a) return 0;
+        if (typeof a.baseScore === "number") return a.baseScore;
+        const s = Number(a.score) || 0;
+        return reverseSet.has(idx) ? (5 - s) : s;
+      });
+
       const freq = { 1: 0, 2: 0, 3: 0, 4: 0 };
-      rawScores.forEach(s => { if (freq[s] !== undefined) freq[s]++; });
+      choiceScores.forEach(s => { if (freq[s] !== undefined) freq[s]++; });
       const maxSameCount = Math.max(...Object.values(freq));
-      const dominantRawScore = Number(Object.keys(freq).find(k => freq[k] === maxSameCount) || 0);
-
-      // 通常項目と逆転項目の生スコア平均（両方とも極端に高い／低い場合は矛盾）
-      const normalRaw = rawScores.filter((_, i) => !reverseSet.has(i));
-      const reverseRaw = rawScores.filter((_, i) => reverseSet.has(i));
-      const normalAvg = normalRaw.reduce((a, b) => a + b, 0) / normalRaw.length;
-      const reverseAvg = reverseRaw.reduce((a, b) => a + b, 0) / reverseRaw.length;
-
-      // 逆転補正後スコア
-      const adj = (idx) => {
-        const raw = rawScores[idx];
-        return reverseSet.has(idx) ? (5 - raw) : raw;
+      const dominantChoiceScore = Number(Object.keys(freq).find(k => freq[k] === maxSameCount) || 0);
+      const choiceLabelMap = {
+        4: "非常によくあてはまる",
+        3: "ややあてはまる",
+        2: "あまりあてはまらない",
+        1: "全くあてはまらない"
       };
 
+      // 通常項目と逆転項目の「選択肢位置」平均（両方とも「あてはまる」側／「あてはまらない」側に極端に偏る場合は矛盾）
+      const normalChoice = choiceScores.filter((_, i) => !reverseSet.has(i));
+      const reverseChoice = choiceScores.filter((_, i) => reverseSet.has(i));
+      const normalChoiceAvg = normalChoice.reduce((a, b) => a + b, 0) / normalChoice.length;
+      const reverseChoiceAvg = reverseChoice.reduce((a, b) => a + b, 0) / reverseChoice.length;
+
+      const sc = (idx) => itemScores[idx];
+
       const axes = {
-        ruleSelfMgmt: (adj(0) + adj(1) + adj(2) + adj(9) + adj(10) + adj(11)) / 6,
-        initiative: (adj(3) + adj(4) + adj(5)) / 3,
-        teamwork: (adj(6) + adj(7) + adj(8) + adj(18) + adj(19)) / 5,
-        resilience: (adj(12) + adj(13) + adj(14) + adj(15) + adj(16) + adj(17)) / 6
+        ruleSelfMgmt: (sc(0) + sc(1) + sc(2) + sc(9) + sc(10) + sc(11)) / 6,
+        initiative: (sc(3) + sc(4) + sc(5)) / 3,
+        teamwork: (sc(6) + sc(7) + sc(8) + sc(18) + sc(19)) / 5,
+        resilience: (sc(12) + sc(13) + sc(14) + sc(15) + sc(16) + sc(17)) / 6
       };
 
       const axisScores = [
@@ -535,20 +568,20 @@
       // 管理者用クオリティフラグ判定
       const flags = [];
       if (maxSameCount === QUESTIONS.length) {
-        flags.push(`全問同一回答（すべて${dominantRawScore}点）`);
+        flags.push(`全問同一選択肢（すべて「${choiceLabelMap[dominantChoiceScore] || dominantChoiceScore}」）`);
       } else if (maxSameCount >= 18) {
-        flags.push(`同一選択肢の偏り大（${maxSameCount}/20問が${dominantRawScore}点）`);
+        flags.push(`同一選択肢の偏り大（${maxSameCount}/20問が「${choiceLabelMap[dominantChoiceScore] || dominantChoiceScore}」）`);
       }
-      if ((normalAvg >= 3.5 && reverseAvg >= 3.5) || (normalAvg <= 1.5 && reverseAvg <= 1.5)) {
+      if ((normalChoiceAvg >= 3.5 && reverseChoiceAvg >= 3.5) || (normalChoiceAvg <= 1.5 && reverseChoiceAvg <= 1.5)) {
         flags.push("通常項目と逆転項目の回答矛盾");
       }
       if (maxAxis <= 2.1) {
-        flags.push("全軸低スコア（補正後最大2.10以下）");
+        flags.push("全軸低スコア（最大2.10以下）");
       }
 
       const qualityFlag = flags.length > 0 ? `要注意：${flags.join(" / ")}` : "正常";
 
-      // 1) 一括回答・矛盾・全軸低スコア時は「判定保留（特徴差なし）」として無理に肯定タイプを当てない
+      // 1) 一括回答・矛盾・全軸低スコア時は「判定保留（特徴差なし）」
       if (flags.length > 0) {
         return {
           isHold: true,
@@ -562,7 +595,7 @@
         };
       }
 
-      // 2) 正常回答だが4軸すべてが僅差（最大と最小の差が0.25以下）の場合は「オールラウンド・バランスタイプ」
+      // 2) 正常回答だが4軸すべてが僅差（最大と最小の差が0.25以下）の場合
       if (spread <= 0.25) {
         return {
           isHold: false,
@@ -625,9 +658,10 @@
         typeAnalysis: analysis,
         answers: state.answers.map((opt, i) => ({
           number: i + 1,
+          isReverse: isReverseQuestion(i),
           question: QUESTIONS[i],
           answer: opt.label,
-          score: opt.score
+          score: opt.score // 逆転項目（Q3, Q5, Q9, Q10, Q15, Q18）は反転済みの点数（1〜4）
         }))
       };
     }
@@ -698,7 +732,7 @@
       const qIdx = state.step - 3;
       if (qIdx < QUESTIONS.length) {
         appendBotMessage(escapeHtml(QUESTIONS[qIdx]), `Q${qIdx + 1} / ${QUESTIONS.length}`, QUESTIONS[qIdx]);
-        renderChoices((opt) => {
+        renderChoices(qIdx, (opt) => {
           saveSnapshot();
           state.answers[qIdx] = opt;
           appendUserMessage(opt.label);
@@ -751,11 +785,12 @@
       controlArea.appendChild(grid);
     }
 
-    function renderChoices(onSelect) {
+    function renderChoices(qIdx, onSelect) {
       hintText.textContent = "4択から直感に合うものをタップ";
       const grid = document.createElement("div");
       grid.className = "choice-grid";
-      OPTIONS.forEach((opt, i) => {
+      const questionOptions = getQuestionOptions(qIdx);
+      questionOptions.forEach((opt, i) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "choice-btn";
