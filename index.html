@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0d13" />
-  <title>ワークスタイル診断チャット | アンケート</title>
+  <title>ワークスタイル・アンケート</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -250,6 +250,24 @@
       background: linear-gradient(90deg, var(--accent-gold), var(--accent-cyan));
       border-radius: 999px;
     }
+    .analysis-sub-tendency {
+      margin-top: 12px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .analysis-note {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
 
     .typing { display: inline-flex; gap: 5px; padding: 3px 2px; }
     .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); animation: bounce 1.1s infinite ease-in-out; }
@@ -346,7 +364,7 @@
       <div class="brand-group">
         <div class="avatar">WS</div>
         <div>
-          <div class="header-title">ワークスタイル診断チャット</div>
+          <div class="header-title">ワークスタイル・アンケート</div>
           <div class="header-sub"><span class="status-dot"></span>スプレッドシート連携対応</div>
         </div>
       </div>
@@ -581,16 +599,16 @@
 
       const qualityFlag = flags.length > 0 ? `要注意：${flags.join(" / ")}` : "正常";
 
-      // 1) 一括回答・矛盾・全軸低スコア時は「判定保留（特徴差なし）」
+      // 1) 一括回答・矛盾・全軸低スコア時は「特定の偏りなし（参考表示）」として穏やかにフィードバック
       if (flags.length > 0) {
         return {
           isHold: true,
           isBalanced: false,
           qualityFlag,
-          displayTitle: "特定のタイプ傾向は算出されませんでした（判定保留）",
-          primaryType: "判定保留（一括・矛盾回答の可能性）",
+          displayTitle: "今回は特定のスタイルへの偏りは見られませんでした",
+          primaryType: "特定の偏りなし（一括・拮抗回答の可能性）",
           secondaryType: "-",
-          summary: "回答の振れ幅が極端に小さいか、相反する設問への回答が拮抗しているため、特定のワークスタイル傾向を絞り込めませんでした。",
+          summary: "回答の振れ幅が小さいか、異なる方向の設問への回答が拮抗しているため、どれか1つのスタイルには絞り込まず参考値として集計しています。",
           axisScores
         };
       }
@@ -601,35 +619,35 @@
           isHold: false,
           isBalanced: true,
           qualityFlag,
-          displayTitle: "あなたは「オールラウンド・バランスタイプ」です",
-          primaryType: "オールラウンド・バランスタイプ",
-          secondaryType: "全軸バランス型",
-          summary: "特定の1軸だけに偏らず、ルール遵守・主体性・協調性・柔軟性のバランスが取れた安定感のあるワークスタイルです。",
+          displayTitle: "今回の回答では「オールラウンド・バランス重視」の傾向が見られます",
+          primaryType: "オールラウンド・バランス重視傾向",
+          secondaryType: "全軸バランス傾向",
+          summary: "特定の1軸だけに大きく偏らず、ルール遵守・主体性・周囲への配慮・気持ちの切り替えを状況に合わせてバランスよく意識する傾向がうかがえます。",
           axisScores
         };
       }
 
-      // 3) 通常の4タイプ判定
+      // 3) 通常の4スタイル傾向（断定せず「〜の傾向が見られます」と表現）
       const types = [
         {
           key: "ruleSelfMgmt",
-          name: "堅実ルール遵守タイプ",
-          desc: "決められた手順や約束を大切にし、見えない場面でも丁寧・誠実に業務をやり遂げる安定感のあるタイプです。"
+          name: "堅実・ルール重視スタイル",
+          desc: "決められた手順や約束を大切にし、周囲が見ていない場面でも着実・丁寧に進めようとする傾向が見られます。安定した品質が求められる場面で力を発揮しやすいかもしれません。"
         },
         {
           key: "initiative",
-          name: "能動改善タイプ",
-          desc: "指示を待つだけでなく自ら仕事を見つけ、より効率的なやり方や工夫に目を向けられる主体的なタイプです。"
+          name: "能動・改善提案スタイル",
+          desc: "指示を待つだけでなく自分から動いたり、より効率的なやり方や工夫に目を向けたりする傾向が見られます。業務改善や主体的なアクションが歓迎される場面で力を発揮しやすいかもしれません。"
         },
         {
           key: "teamwork",
-          name: "共感サポートタイプ",
-          desc: "周囲の状況や相手の表情・空気を自然に察知し、フォローや調整役としてチーム全体を支えられるタイプです。"
+          name: "共感・チームサポートスタイル",
+          desc: "周囲の状況や相手の表情・空気を察知し、フォローや調整役としてチームを支えようとする傾向が見られます。メンバー同士の連携が大切な場面で力を発揮しやすいかもしれません。"
         },
         {
           key: "resilience",
-          name: "柔軟スイッチタイプ",
-          desc: "急な予定変更や忙しい場面でも気持ちを素早く切り替え、コツコツ作業から臨機応変な対応までこなせるタイプです。"
+          name: "柔軟・切り替え重視スタイル",
+          desc: "急な予定変更や忙しい場面でも気持ちを切り替え、コツコツ作業から臨機応変な対応まで柔軟に向き合おうとする傾向が見られます。変化のある現場で力を発揮しやすいかもしれません。"
         }
       ];
 
@@ -641,7 +659,7 @@
         isHold: false,
         isBalanced: false,
         qualityFlag,
-        displayTitle: `あなたは「${top.name}」です`,
+        displayTitle: `今回の回答では「${top.name}」の傾向がやや強く出ています`,
         primaryType: top.name,
         secondaryType: second.name,
         summary: top.desc,
@@ -835,15 +853,25 @@
       }).join("");
 
       const cardClass = analysis.isHold ? "analysis-card neutral" : "analysis-card";
+      const subTendencyHtml = (!analysis.isHold && !analysis.isBalanced && analysis.secondaryType && analysis.secondaryType !== "-")
+        ? `<div class="analysis-sub-tendency">次点では「<strong>${escapeHtml(analysis.secondaryType)}</strong>」の傾向もあわせて見られます。</div>`
+        : "";
+
+      const disclaimerHtml = `<div class="analysis-note">
+        ※この結果は専門的な適性検査や能力・合否の判定ではなく、今回の回答から「普段の仕事の進め方の好み」を簡易的にまとめた目安です。その日の気分や環境によっても変わるものですので、「今の自分はこういう傾向があるかも」くらいの参考としてご覧ください。どのスタイルにも良さがあり、特定の傾向が有利・不利になることはありません。
+      </div>`;
+
       const analysisRow = appendBotMessage(
         `<div class="${cardClass}">
-          <div class="analysis-type-label">あなたのワークスタイル傾向</div>
+          <div class="analysis-type-label">今回の回答から見えたワークスタイル傾向（参考目安）</div>
           <div class="analysis-type-title">${escapeHtml(analysis.displayTitle)}</div>
           <div class="analysis-desc">${escapeHtml(analysis.summary)}</div>
           <div class="axis-list">${barsHtml}</div>
+          ${subTendencyHtml}
+          ${disclaimerHtml}
         </div>`,
-        "Result",
-        analysis.displayTitle
+        "Feedback",
+        "回答傾向のフィードバック（参考目安）"
       );
 
       requestAnimationFrame(() => scrollRowIntoViewCleanly(thankRow || analysisRow));
