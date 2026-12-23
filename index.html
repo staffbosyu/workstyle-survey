@@ -198,6 +198,9 @@
       background: linear-gradient(145deg, rgba(17, 23, 36, 0.95), rgba(26, 35, 54, 0.92));
       border: 1px solid rgba(212, 175, 110, 0.4);
     }
+    .analysis-card.neutral {
+      border-color: rgba(103, 195, 208, 0.4);
+    }
     .analysis-type-label {
       font-size: 0.76rem;
       color: var(--text-secondary);
@@ -209,6 +212,9 @@
       color: #f6ddb0;
       margin-bottom: 8px;
       letter-spacing: 0.02em;
+    }
+    .analysis-card.neutral .analysis-type-title {
+      color: #b7e8ef;
     }
     .analysis-desc {
       font-size: 0.88rem;
@@ -371,7 +377,7 @@
 
   <script>
     // ★ ここに GAS のウェブアプリURL（.../exec）を設定してください
-    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzTqmBfZyOFyp2WE7oP-hL_GenBejMDQb2aqFOsSQOPtIYKSMUQV-JfZIna5qUZMTyWOw/exec";
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyrxA3XLIHkYOa7Pjj3MORM_a3gAGXxjLDVE8Q57ugPNDeL56nMCbVFd5275yxmWxAHBQ/exec";
 
     const QUESTIONS = [
       "店長や先輩が見ていない場面でも、決められたルールや手順は必ず守る",
@@ -483,12 +489,28 @@
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
-    // 20問の回答（逆転項目を補正）から4軸スコアとワークスタイルタイプを算出
+    // 一貫性チェック（ストレートライニング・矛盾回答の検知）＋4軸タイプ分析
     function analyzeType(answers) {
-      const reverseItems = new Set([3, 5, 9, 10, 15, 18]); // 1-indexed
+      const reverseIndexes = [2, 4, 8, 9, 14, 17]; // 0-indexed (= Q3, Q5, Q9, Q10, Q15, Q18)
+      const reverseSet = new Set(reverseIndexes);
+      const rawScores = answers.map(a => Number(a?.score) || 0);
+
+      // 生スコアの最頻値カウント（一括回答チェック）
+      const freq = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      rawScores.forEach(s => { if (freq[s] !== undefined) freq[s]++; });
+      const maxSameCount = Math.max(...Object.values(freq));
+      const dominantRawScore = Number(Object.keys(freq).find(k => freq[k] === maxSameCount) || 0);
+
+      // 通常項目と逆転項目の生スコア平均（両方とも極端に高い／低い場合は矛盾）
+      const normalRaw = rawScores.filter((_, i) => !reverseSet.has(i));
+      const reverseRaw = rawScores.filter((_, i) => reverseSet.has(i));
+      const normalAvg = normalRaw.reduce((a, b) => a + b, 0) / normalRaw.length;
+      const reverseAvg = reverseRaw.reduce((a, b) => a + b, 0) / reverseRaw.length;
+
+      // 逆転補正後スコア
       const adj = (idx) => {
-        const raw = Number(answers[idx]?.score) || 0;
-        return reverseItems.has(idx + 1) ? (5 - raw) : raw;
+        const raw = rawScores[idx];
+        return reverseSet.has(idx) ? (5 - raw) : raw;
       };
 
       const axes = {
@@ -498,6 +520,63 @@
         resilience: (adj(12) + adj(13) + adj(14) + adj(15) + adj(16) + adj(17)) / 6
       };
 
+      const axisScores = [
+        { label: "誠実性・ルール遵守", score: Number(axes.ruleSelfMgmt.toFixed(2)) },
+        { label: "主体性・改善志向", score: Number(axes.initiative.toFixed(2)) },
+        { label: "協調性・周りへの配慮", score: Number(axes.teamwork.toFixed(2)) },
+        { label: "柔軟性・気持ちの切替", score: Number(axes.resilience.toFixed(2)) }
+      ];
+
+      const vals = Object.values(axes);
+      const maxAxis = Math.max(...vals);
+      const minAxis = Math.min(...vals);
+      const spread = Number((maxAxis - minAxis).toFixed(2));
+
+      // 管理者用クオリティフラグ判定
+      const flags = [];
+      if (maxSameCount === QUESTIONS.length) {
+        flags.push(`全問同一回答（すべて${dominantRawScore}点）`);
+      } else if (maxSameCount >= 18) {
+        flags.push(`同一選択肢の偏り大（${maxSameCount}/20問が${dominantRawScore}点）`);
+      }
+      if ((normalAvg >= 3.5 && reverseAvg >= 3.5) || (normalAvg <= 1.5 && reverseAvg <= 1.5)) {
+        flags.push("通常項目と逆転項目の回答矛盾");
+      }
+      if (maxAxis <= 2.1) {
+        flags.push("全軸低スコア（補正後最大2.10以下）");
+      }
+
+      const qualityFlag = flags.length > 0 ? `要注意：${flags.join(" / ")}` : "正常";
+
+      // 1) 一括回答・矛盾・全軸低スコア時は「判定保留（特徴差なし）」として無理に肯定タイプを当てない
+      if (flags.length > 0) {
+        return {
+          isHold: true,
+          isBalanced: false,
+          qualityFlag,
+          displayTitle: "特定のタイプ傾向は算出されませんでした（判定保留）",
+          primaryType: "判定保留（一括・矛盾回答の可能性）",
+          secondaryType: "-",
+          summary: "回答の振れ幅が極端に小さいか、相反する設問への回答が拮抗しているため、特定のワークスタイル傾向を絞り込めませんでした。",
+          axisScores
+        };
+      }
+
+      // 2) 正常回答だが4軸すべてが僅差（最大と最小の差が0.25以下）の場合は「オールラウンド・バランスタイプ」
+      if (spread <= 0.25) {
+        return {
+          isHold: false,
+          isBalanced: true,
+          qualityFlag,
+          displayTitle: "あなたは「オールラウンド・バランスタイプ」です",
+          primaryType: "オールラウンド・バランスタイプ",
+          secondaryType: "全軸バランス型",
+          summary: "特定の1軸だけに偏らず、ルール遵守・主体性・協調性・柔軟性のバランスが取れた安定感のあるワークスタイルです。",
+          axisScores
+        };
+      }
+
+      // 3) 通常の4タイプ判定
       const types = [
         {
           key: "ruleSelfMgmt",
@@ -526,15 +605,14 @@
       const second = sorted[1];
 
       return {
+        isHold: false,
+        isBalanced: false,
+        qualityFlag,
+        displayTitle: `あなたは「${top.name}」です`,
         primaryType: top.name,
         secondaryType: second.name,
         summary: top.desc,
-        axisScores: [
-          { label: "誠実性・ルール遵守", score: Number(axes.ruleSelfMgmt.toFixed(2)) },
-          { label: "主体性・改善志向", score: Number(axes.initiative.toFixed(2)) },
-          { label: "協調性・周りへの配慮", score: Number(axes.teamwork.toFixed(2)) },
-          { label: "柔軟性・気持ちの切替", score: Number(axes.resilience.toFixed(2)) }
-        ]
+        axisScores
       };
     }
 
@@ -721,18 +799,18 @@
         `;
       }).join("");
 
+      const cardClass = analysis.isHold ? "analysis-card neutral" : "analysis-card";
       const analysisRow = appendBotMessage(
-        `<div class="analysis-card">
+        `<div class="${cardClass}">
           <div class="analysis-type-label">あなたのワークスタイル傾向</div>
-          <div class="analysis-type-title">あなたは「${escapeHtml(analysis.primaryType)}」です</div>
+          <div class="analysis-type-title">${escapeHtml(analysis.displayTitle)}</div>
           <div class="analysis-desc">${escapeHtml(analysis.summary)}</div>
           <div class="axis-list">${barsHtml}</div>
         </div>`,
         "Result",
-        `あなたは「${analysis.primaryType}」です`
+        analysis.displayTitle
       );
 
-      // 「ご協力ありがとうございました。」と診断カードの両方が目に入るようスクロール調整
       requestAnimationFrame(() => scrollRowIntoViewCleanly(thankRow || analysisRow));
 
       try {
