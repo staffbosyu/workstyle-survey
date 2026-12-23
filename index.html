@@ -96,6 +96,38 @@
     .progress-track { height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
     .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-gold), var(--accent-cyan)); transition: width 0.3s ease; }
 
+    /* 現在回答中の設問を常時見せる固定ステージ（選択肢で隠れないようにする） */
+    .active-stage {
+      flex-shrink: 0;
+      padding: 12px 18px;
+      background: linear-gradient(180deg, rgba(22, 29, 44, 0.96), rgba(14, 19, 30, 0.92));
+      border-bottom: 1px solid rgba(212, 175, 110, 0.28);
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .active-stage-badge {
+      flex-shrink: 0;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(212, 175, 110, 0.16);
+      border: 1px solid rgba(212, 175, 110, 0.45);
+      color: var(--accent-gold);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+    }
+    .active-stage-text {
+      flex: 1;
+      font-size: 0.94rem;
+      font-weight: 500;
+      line-height: 1.55;
+      color: var(--text-primary);
+      max-height: 4.7em;
+      overflow-y: auto;
+    }
+
     .messages {
       flex: 1;
       overflow-y: auto;
@@ -105,6 +137,11 @@
       gap: 14px;
       scroll-behavior: smooth;
       -webkit-overflow-scrolling: touch;
+      padding-bottom: 48px;
+    }
+    .msg-row.bot.latest .bubble {
+      border-color: rgba(212, 175, 110, 0.55);
+      box-shadow: 0 0 0 1px rgba(212, 175, 110, 0.18), 0 10px 26px rgba(0, 0, 0, 0.35);
     }
 
     .msg-row { display: flex; gap: 10px; align-items: flex-end; animation: fadeUp 0.25s ease both; }
@@ -266,6 +303,11 @@
       </div>
     </header>
 
+    <div class="active-stage" id="activeStage" aria-live="polite">
+      <span class="active-stage-badge" id="stageBadge">STEP</span>
+      <div class="active-stage-text" id="stageText">読み込み中...</div>
+    </div>
+
     <main class="messages" id="messages" aria-live="polite"></main>
 
     <div class="dock">
@@ -282,7 +324,7 @@
 
   <script>
     // ★ ここに GAS のウェブアプリURL（.../exec）を設定してください
-    const GAS_WEB_APP_URL = "";
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzTqmBfZyOFyp2WE7oP-hL_GenBejMDQb2aqFOsSQOPtIYKSMUQV-JfZIna5qUZMTyWOw/exec";
 
     const QUESTIONS = [
       "店長や先輩が見ていない場面でも、決められたルールや手順は必ず守る",
@@ -339,12 +381,29 @@
       undoBtn.disabled = state.history.length === 0 || state.step >= TOTAL_STEPS;
     }
 
-    function appendBotMessage(html, badge = "") {
+    function setActiveStage(badge, text) {
+      const badgeEl = document.getElementById("stageBadge");
+      const textEl = document.getElementById("stageText");
+      if (badgeEl) badgeEl.textContent = badge || "INFO";
+      if (textEl) textEl.textContent = text || "";
+    }
+
+    function scrollRowIntoViewCleanly(row) {
+      if (!row) return;
+      const targetTop = Math.max(0, row.offsetTop - 12);
+      messagesEl.scrollTo({ top: targetTop, behavior: "smooth" });
+    }
+
+    function appendBotMessage(html, badge = "", plainStageText = "") {
+      messagesEl.querySelectorAll(".msg-row.bot.latest").forEach(el => el.classList.remove("latest"));
       const row = document.createElement("div");
-      row.className = "msg-row bot";
+      row.className = "msg-row bot latest";
       row.innerHTML = `<div class="msg-avatar">AI</div><div class="bubble">${badge ? `<div class="q-badge">${badge}</div>` : ""}<div>${html}</div></div>`;
       messagesEl.appendChild(row);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      requestAnimationFrame(() => scrollRowIntoViewCleanly(row));
+      if (plainStageText) {
+        setActiveStage(badge || "設問", plainStageText);
+      }
     }
 
     function appendUserMessage(text) {
@@ -352,7 +411,7 @@
       row.className = "msg-row user";
       row.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
       messagesEl.appendChild(row);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
     }
 
     function showTyping() {
@@ -411,14 +470,14 @@
     function promptStep() {
       updateProgress();
       if (state.step === 0) {
-        appendBotMessage("まず、<strong>お名前</strong>を入力してください。", "Profile 1 / 2");
+        appendBotMessage("まず、<strong>お名前</strong>を入力してください。", "Profile 1 / 2", "お名前を入力してください");
         renderTextInput("例：山田 太郎", (val) => {
           saveSnapshot(); state.name = val; appendUserMessage(val); state.step = 1; advanceWithDelay();
         });
         return;
       }
       if (state.step === 1) {
-        appendBotMessage(`${escapeHtml(state.name)}さん、ありがとうございます。次に<strong>スタッフID（登録番号）</strong>を入力してください。`, "Profile 2 / 2");
+        appendBotMessage(`${escapeHtml(state.name)}さん、ありがとうございます。次に<strong>スタッフID（登録番号）</strong>を入力してください。`, "Profile 2 / 2", "スタッフID（登録番号）を入力してください");
         renderTextInput("例：STF-00123", (val) => {
           saveSnapshot(); state.staffId = val; appendUserMessage(val); state.step = 2; advanceWithDelay();
         });
@@ -426,7 +485,7 @@
       }
       const qIdx = state.step - 2;
       if (qIdx < QUESTIONS.length) {
-        appendBotMessage(escapeHtml(QUESTIONS[qIdx]), `Question ${qIdx + 1} / ${QUESTIONS.length}`);
+        appendBotMessage(escapeHtml(QUESTIONS[qIdx]), `Q${qIdx + 1} / ${QUESTIONS.length}`, QUESTIONS[qIdx]);
         renderChoices((opt) => {
           saveSnapshot(); state.answers[qIdx] = opt; appendUserMessage(opt.label); state.step++; advanceWithDelay();
         });
@@ -490,7 +549,8 @@
       appendBotMessage(
         `<strong>ご回答お疲れ様でした！！</strong><br>全20問の回答が完了しました。${statusBadge}
         <pre class="summary-json" id="jsonBox">${escapeHtml(JSON.stringify(payload, null, 2))}</pre>`,
-        "Completed"
+        "Completed",
+        "全20問の回答が完了しました"
       );
 
       hintText.textContent = statusRes.ok ? "送信完了" : "GAS_WEB_APP_URLを設定してください";
@@ -532,6 +592,13 @@
       if (!prev) return;
       state.step = prev.step; state.name = prev.name; state.staffId = prev.staffId;
       state.answers = prev.answers; messagesEl.innerHTML = prev.html;
+      const lastBot = messagesEl.querySelector(".msg-row.bot.latest .bubble");
+      if (lastBot) {
+        const b = lastBot.querySelector(".q-badge")?.textContent || "設問";
+        const divs = lastBot.querySelectorAll("div");
+        const t = divs[divs.length - 1]?.textContent || "";
+        setActiveStage(b, t);
+      }
       promptStep();
     });
 
