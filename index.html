@@ -190,16 +190,60 @@
       font-weight: 600;
     }
 
-    .status-pill {
-      display: inline-block;
+    /* タイプ診断結果カード */
+    .analysis-card {
       margin-top: 8px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 600;
+      padding: 16px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, rgba(17, 23, 36, 0.95), rgba(26, 35, 54, 0.92));
+      border: 1px solid rgba(212, 175, 110, 0.4);
     }
-    .status-pill.ok { background: rgba(110, 196, 154, 0.16); color: var(--success); border: 1px solid rgba(110, 196, 154, 0.35); }
-    .status-pill.warn { background: rgba(224, 108, 117, 0.16); color: #ffc8ce; border: 1px solid rgba(224, 108, 117, 0.4); }
+    .analysis-type-label {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .analysis-type-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: #f6ddb0;
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .analysis-desc {
+      font-size: 0.88rem;
+      color: var(--text-primary);
+      line-height: 1.65;
+      margin-bottom: 14px;
+    }
+    .axis-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .axis-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .axis-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .axis-bar-bg {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .axis-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-gold), var(--accent-cyan));
+      border-radius: 999px;
+    }
 
     .typing { display: inline-flex; gap: 5px; padding: 3px 2px; }
     .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); animation: bounce 1.1s infinite ease-in-out; }
@@ -224,12 +268,13 @@
       background: var(--bg-panel);
       color: var(--text-primary);
       font-family: inherit;
-      font-size: 16px; /* iOS自動ズーム防止 */
+      font-size: 16px;
       outline: none;
     }
     input[type="text"]:focus { border-color: var(--accent-gold); }
 
     .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .choice-grid.single { grid-template-columns: 1fr; }
 
     .choice-btn, .btn-send, .btn-ghost {
       appearance: none; cursor: pointer; font-family: inherit; border-radius: 12px; transition: all var(--transition);
@@ -246,7 +291,15 @@
       text-align: left;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
-    .choice-btn:hover:not(:disabled) { border-color: var(--accent-gold); background: rgba(212, 175, 110, 0.12); }
+    .choice-btn.ready-btn {
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border-color: rgba(212, 175, 110, 0.55);
+      background: linear-gradient(135deg, rgba(212, 175, 110, 0.18), rgba(212, 175, 110, 0.08));
+      color: #f8e5be;
+    }
+    .choice-btn:hover:not(:disabled) { border-color: var(--accent-gold); background: rgba(212, 175, 110, 0.16); }
     .choice-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .btn-send {
@@ -270,12 +323,6 @@
     }
     .dock-actions { display: flex; gap: 7px; flex-shrink: 0; }
 
-    pre.summary-json {
-      margin-top: 10px; background: #090c12; border: 1px solid var(--border-subtle);
-      border-radius: 10px; padding: 11px; font-size: 0.73rem; color: #c8d3e3;
-      max-height: 190px; overflow: auto; white-space: pre-wrap; word-break: break-word;
-    }
-
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.45; } 40% { transform: translateY(-4px); opacity: 1; } }
 
@@ -298,7 +345,7 @@
         </div>
       </div>
       <div class="progress-box">
-        <div class="progress-text" id="progressText">0 / 22 完了</div>
+        <div class="progress-text" id="progressText">0 / 23 完了</div>
         <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
       </div>
     </header>
@@ -356,7 +403,8 @@
       { label: "全くあてはまらない", score: 1 }
     ];
 
-    const TOTAL_STEPS = QUESTIONS.length + 2;
+    // 名前(1) + スタッフID(1) + 準備確認「はい」(1) + 質問(20) = 23ステップ
+    const TOTAL_STEPS = QUESTIONS.length + 3;
     const messagesEl = document.getElementById("messages");
     const controlArea = document.getElementById("controlArea");
     const progressText = document.getElementById("progressText");
@@ -369,13 +417,18 @@
       step: 0,
       name: "",
       staffId: "",
+      readyConfirmed: false,
       answers: Array(QUESTIONS.length).fill(null),
       history: [],
       submitted: false
     };
 
     function updateProgress() {
-      const done = (state.name ? 1 : 0) + (state.staffId ? 1 : 0) + state.answers.filter(Boolean).length;
+      const done =
+        (state.name ? 1 : 0) +
+        (state.staffId ? 1 : 0) +
+        (state.readyConfirmed ? 1 : 0) +
+        state.answers.filter(Boolean).length;
       progressText.textContent = `${done} / ${TOTAL_STEPS} 完了`;
       progressFill.style.width = `${(done / TOTAL_STEPS) * 100}%`;
       undoBtn.disabled = state.history.length === 0 || state.step >= TOTAL_STEPS;
@@ -404,6 +457,7 @@
       if (plainStageText) {
         setActiveStage(badge || "設問", plainStageText);
       }
+      return row;
     }
 
     function appendUserMessage(text) {
@@ -429,11 +483,68 @@
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
+    // 20問の回答（逆転項目を補正）から4軸スコアとワークスタイルタイプを算出
+    function analyzeType(answers) {
+      const reverseItems = new Set([3, 5, 9, 10, 15, 18]); // 1-indexed
+      const adj = (idx) => {
+        const raw = Number(answers[idx]?.score) || 0;
+        return reverseItems.has(idx + 1) ? (5 - raw) : raw;
+      };
+
+      const axes = {
+        ruleSelfMgmt: (adj(0) + adj(1) + adj(2) + adj(9) + adj(10) + adj(11)) / 6,
+        initiative: (adj(3) + adj(4) + adj(5)) / 3,
+        teamwork: (adj(6) + adj(7) + adj(8) + adj(18) + adj(19)) / 5,
+        resilience: (adj(12) + adj(13) + adj(14) + adj(15) + adj(16) + adj(17)) / 6
+      };
+
+      const types = [
+        {
+          key: "ruleSelfMgmt",
+          name: "堅実ルール遵守タイプ",
+          desc: "決められた手順や約束を大切にし、見えない場面でも丁寧・誠実に業務をやり遂げる安定感のあるタイプです。"
+        },
+        {
+          key: "initiative",
+          name: "能動改善タイプ",
+          desc: "指示を待つだけでなく自ら仕事を見つけ、より効率的なやり方や工夫に目を向けられる主体的なタイプです。"
+        },
+        {
+          key: "teamwork",
+          name: "共感サポートタイプ",
+          desc: "周囲の状況や相手の表情・空気を自然に察知し、フォローや調整役としてチーム全体を支えられるタイプです。"
+        },
+        {
+          key: "resilience",
+          name: "柔軟スイッチタイプ",
+          desc: "急な予定変更や忙しい場面でも気持ちを素早く切り替え、コツコツ作業から臨機応変な対応までこなせるタイプです。"
+        }
+      ];
+
+      const sorted = [...types].sort((a, b) => axes[b.key] - axes[a.key]);
+      const top = sorted[0];
+      const second = sorted[1];
+
+      return {
+        primaryType: top.name,
+        secondaryType: second.name,
+        summary: top.desc,
+        axisScores: [
+          { label: "誠実性・ルール遵守", score: Number(axes.ruleSelfMgmt.toFixed(2)) },
+          { label: "主体性・改善志向", score: Number(axes.initiative.toFixed(2)) },
+          { label: "協調性・周りへの配慮", score: Number(axes.teamwork.toFixed(2)) },
+          { label: "柔軟性・気持ちの切替", score: Number(axes.resilience.toFixed(2)) }
+        ]
+      };
+    }
+
     function buildPayload() {
+      const analysis = analyzeType(state.answers);
       return {
         submittedAt: new Date().toISOString(),
         respondentName: state.name,
         staffId: state.staffId,
+        typeAnalysis: analysis,
         answers: state.answers.map((opt, i) => ({
           number: i + 1,
           question: QUESTIONS[i],
@@ -469,28 +580,56 @@
 
     function promptStep() {
       updateProgress();
+
       if (state.step === 0) {
         appendBotMessage("まず、<strong>お名前</strong>を入力してください。", "Profile 1 / 2", "お名前を入力してください");
         renderTextInput("例：山田 太郎", (val) => {
-          saveSnapshot(); state.name = val; appendUserMessage(val); state.step = 1; advanceWithDelay();
+          saveSnapshot();
+          state.name = val;
+          appendUserMessage(val);
+          state.step = 1;
+          advanceWithDelay();
         });
         return;
       }
+
       if (state.step === 1) {
         appendBotMessage(`${escapeHtml(state.name)}さん、ありがとうございます。次に<strong>スタッフID（登録番号）</strong>を入力してください。`, "Profile 2 / 2", "スタッフID（登録番号）を入力してください");
         renderTextInput("例：STF-00123", (val) => {
-          saveSnapshot(); state.staffId = val; appendUserMessage(val); state.step = 2; advanceWithDelay();
+          saveSnapshot();
+          state.staffId = val;
+          appendUserMessage(val);
+          state.step = 2;
+          advanceWithDelay();
         });
         return;
       }
-      const qIdx = state.step - 2;
+
+      if (state.step === 2) {
+        appendBotMessage("今から質問を開始します。準備はよろしいですか？", "Ready", "今から質問を開始します。準備はよろしいですか？");
+        renderSingleChoice("はい", () => {
+          saveSnapshot();
+          state.readyConfirmed = true;
+          appendUserMessage("はい");
+          state.step = 3;
+          advanceWithDelay();
+        });
+        return;
+      }
+
+      const qIdx = state.step - 3;
       if (qIdx < QUESTIONS.length) {
         appendBotMessage(escapeHtml(QUESTIONS[qIdx]), `Q${qIdx + 1} / ${QUESTIONS.length}`, QUESTIONS[qIdx]);
         renderChoices((opt) => {
-          saveSnapshot(); state.answers[qIdx] = opt; appendUserMessage(opt.label); state.step++; advanceWithDelay();
+          saveSnapshot();
+          state.answers[qIdx] = opt;
+          appendUserMessage(opt.label);
+          state.step++;
+          advanceWithDelay();
         });
         return;
       }
+
       renderSummaryAndSend();
     }
 
@@ -517,6 +656,23 @@
       });
     }
 
+    function renderSingleChoice(label, onSelect) {
+      hintText.textContent = "「はい」をタップして質問を開始してください";
+      const grid = document.createElement("div");
+      grid.className = "choice-grid single";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choice-btn ready-btn";
+      btn.innerHTML = `<span>${escapeHtml(label)}</span>`;
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        onSelect();
+      });
+      grid.appendChild(btn);
+      controlArea.innerHTML = "";
+      controlArea.appendChild(grid);
+    }
+
     function renderChoices(onSelect) {
       hintText.textContent = "4択から直感に合うものをタップ";
       const grid = document.createElement("div");
@@ -538,50 +694,63 @@
 
     async function renderSummaryAndSend() {
       updateProgress();
+      controlArea.innerHTML = "";
       const payload = buildPayload();
-      const statusRes = await sendToSpreadsheet(payload);
-      state.submitted = statusRes.ok;
+      const analysis = payload.typeAnalysis;
 
-      const statusBadge = statusRes.ok
-        ? `<div class="status-pill ok">スプレッドシートへ送信しました</div>`
-        : `<div class="status-pill warn">未送信（${escapeHtml(statusRes.reason)}）</div>`;
-
-      appendBotMessage(
-        `<strong>ご回答お疲れ様でした！！</strong><br>全20問の回答が完了しました。${statusBadge}
-        <pre class="summary-json" id="jsonBox">${escapeHtml(JSON.stringify(payload, null, 2))}</pre>`,
-        "Completed",
-        "全20問の回答が完了しました"
+      // 1) 完了挨拶はご指定の文言のみ
+      const thankRow = appendBotMessage(
+        "ご協力ありがとうございました。",
+        "",
+        "ご協力ありがとうございました。"
       );
 
-      hintText.textContent = statusRes.ok ? "送信完了" : "GAS_WEB_APP_URLを設定してください";
-      controlArea.innerHTML = `
-        <div class="input-row">
-          <button type="button" class="btn-send" id="retrySendBtn" style="flex:1; padding:13px;">再送信する</button>
-          <button type="button" class="btn-ghost" id="copyJsonBtn">JSONコピー</button>
-        </div>
-      `;
+      // 2) 回答者向けのタイプ分析結果を続けて表示
+      const barsHtml = analysis.axisScores.map(item => {
+        const pct = Math.round((item.score / 4) * 100);
+        return `
+          <div class="axis-item">
+            <div class="axis-head">
+              <span>${escapeHtml(item.label)}</span>
+              <span>${item.score.toFixed(2)} / 4.00</span>
+            </div>
+            <div class="axis-bar-bg">
+              <div class="axis-bar-fill" style="width:${pct}%;"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
 
-      document.getElementById("retrySendBtn").addEventListener("click", async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = "送信中...";
-        const res = await sendToSpreadsheet(payload);
-        alert(res.ok ? "スプレッドシートへ送信しました。" : "GAS_WEB_APP_URL が未設定です。");
-        btn.disabled = false;
-        btn.textContent = "再送信する";
-      });
+      const analysisRow = appendBotMessage(
+        `<div class="analysis-card">
+          <div class="analysis-type-label">あなたのワークスタイル傾向</div>
+          <div class="analysis-type-title">あなたは「${escapeHtml(analysis.primaryType)}」です</div>
+          <div class="analysis-desc">${escapeHtml(analysis.summary)}</div>
+          <div class="axis-list">${barsHtml}</div>
+        </div>`,
+        "Result",
+        `あなたは「${analysis.primaryType}」です`
+      );
 
-      document.getElementById("copyJsonBtn").addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(document.getElementById("jsonBox").textContent);
-          alert("回答JSONをコピーしました。");
-        } catch (_) {}
-      });
+      // 「ご協力ありがとうございました。」と診断カードの両方が目に入るようスクロール調整
+      requestAnimationFrame(() => scrollRowIntoViewCleanly(thankRow || analysisRow));
+
+      try {
+        const statusRes = await sendToSpreadsheet(payload);
+        state.submitted = statusRes.ok;
+      } catch (_) {
+        state.submitted = false;
+      }
+
+      hintText.textContent = "回答が完了しました";
     }
 
     function saveSnapshot() {
       state.history.push({
-        step: state.step, name: state.name, staffId: state.staffId,
+        step: state.step,
+        name: state.name,
+        staffId: state.staffId,
+        readyConfirmed: state.readyConfirmed,
         answers: state.answers.map(a => (a ? { ...a } : null)),
         html: messagesEl.innerHTML
       });
@@ -590,8 +759,12 @@
     undoBtn.addEventListener("click", () => {
       const prev = state.history.pop();
       if (!prev) return;
-      state.step = prev.step; state.name = prev.name; state.staffId = prev.staffId;
-      state.answers = prev.answers; messagesEl.innerHTML = prev.html;
+      state.step = prev.step;
+      state.name = prev.name;
+      state.staffId = prev.staffId;
+      state.readyConfirmed = prev.readyConfirmed;
+      state.answers = prev.answers;
+      messagesEl.innerHTML = prev.html;
       const lastBot = messagesEl.querySelector(".msg-row.bot.latest .bubble");
       if (lastBot) {
         const b = lastBot.querySelector(".q-badge")?.textContent || "設問";
@@ -603,7 +776,15 @@
     });
 
     restartBtn.addEventListener("click", () => {
-      state = { step: 0, name: "", staffId: "", answers: Array(QUESTIONS.length).fill(null), history: [], submitted: false };
+      state = {
+        step: 0,
+        name: "",
+        staffId: "",
+        readyConfirmed: false,
+        answers: Array(QUESTIONS.length).fill(null),
+        history: [],
+        submitted: false
+      };
       renderIntro();
     });
 
